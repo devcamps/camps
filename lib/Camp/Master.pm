@@ -2044,16 +2044,6 @@ sub vcs_remove_camp {
     return;
 }
 
-sub vcs_local_refresh {
-    my $vcs_type = vcs_type();
-    my %map = (
-        svn => 'svn up',
-        git => 'git checkout',
-    );
-    my $cmd = $map{$vcs_type} or die "No local refresh command available for VCS type '$vcs_type'.\n";
-    return do_system($cmd);
-}
-
 sub vcs_local_revert {
     # Make file paths relative, since that's what the version control systems expect
     my %files_by_path;

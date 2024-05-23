@@ -114,6 +114,9 @@ else {
     push @post_ops, 'vcs';
 }
 
+# Run prepare-camp script, if it exists
+prepare_camp();
+
 # Must prepare database before installing templates; do so now.
 prepare_database($opt{replace}) unless $opt{skipdb};
 

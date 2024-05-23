@@ -326,6 +326,10 @@ sub post_processing_config_path {
     return File::Spec->catfile( type_path(), 'post-processing.yml' );
 }
 
+sub camp_preparation_script_path {
+    return File::Spec->catfile( type_path(), 'prepare-camp' );
+}
+
 =pod
 
 =head1 POST PROCESSING CONFIGURATION
@@ -2957,6 +2961,40 @@ sub prepare_database {
     _import_camp_data( \@sources, $conf );
 
     type_message('prepare_database');
+    return;
+}
+
+sub prepare_camp {
+    my $conf = config_hash();
+
+    my $script_path = camp_preparation_script_path();
+
+    if (! -f $script_path) {
+        print "No camp preparation script found.\n";
+        return;
+    }
+
+    local $/;
+    print "Interpolating tokenized prep script...";
+    my $mode = (stat($script_path))[2];
+    open(my $INFILE, '<', $script_path) or die "Failed to open script template file: $!!\n";
+
+    my $template = <$INFILE>;
+    $template = substitute_hash_tokens(
+        $template,
+        $conf,
+    );
+    close $INFILE or die "Error closing $script_path: $!\n";
+
+    my $parent_path = my $target_path = File::Spec->catfile($conf->{path}, 'prepare-camp');
+    print " installing to '$target_path'.\n";
+    open(my $OUTFILE, '>', $target_path) or die "Failed writing configuration file '$target_path': $!\n";
+    print $OUTFILE $template;
+    close $OUTFILE or die "Error closing $target_path: $!\n";
+    chmod($mode, $target_path);
+
+    do_system($target_path);
+
     return;
 }
 

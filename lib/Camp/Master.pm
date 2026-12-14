@@ -3202,6 +3202,12 @@ sub _db_control_pg {
         unless defined $conf->{db_data}
             and $conf->{db_data} =~ /\S/;
 
+    $action = lc($action);
+    if ($action eq 'stop') {
+        my $pidfile = File::Spec->catfile($conf->{db_data}, 'postmaster.pid');
+        return 1 unless -f $pidfile;
+    }
+
     if ($conf->{use_lvm_database_snapshots}) {
         #--use_origin=1
         system("/bin/sudo /home/camp/bin/camp-lvm mount --number=$conf->{number} --username=$conf->{system_user}") == 0

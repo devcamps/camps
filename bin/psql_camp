@@ -35,6 +35,10 @@ my $port = $conf->{db_port};
 $ENV{PGUSER} ||= $conf->{db_default_user};
 $ENV{PGDATABASE} ||= $conf->{db_default_database};
 
+print "host: $host\n";
+print "post: $port\n";
+print "args: @ARGV\n";
+
 exec '/usr/bin/psql', '-h', $host, '-p', $port, @ARGV;
 
 

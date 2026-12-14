@@ -2968,11 +2968,7 @@ sub prepare_camp {
     my $conf = config_hash();
 
     my $script_path = camp_preparation_script_path();
-
-    if (! -f $script_path) {
-        print "No camp preparation script found.\n";
-        return;
-    }
+    return if ! -f $script_path;
 
     local $/;
     print "Interpolating tokenized prep script...";

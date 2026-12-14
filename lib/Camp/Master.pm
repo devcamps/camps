@@ -894,7 +894,7 @@ sub set_camp_user {
 sub set_camp_user_info {
     my $user = shift;
     my $row = dbh()->selectrow_hashref('SELECT name AS admin_name, email AS admin_email FROM camp_users WHERE username = ?', undef, $user,);
-    die "admin '$user' is unknown; aborting!\n"
+    die "User '$user' not found in camp_users table; aborting!\n"
         unless ref($row) and $row->{admin_name}
     ;
     $row->{system_user} = $user;

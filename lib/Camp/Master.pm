@@ -3223,6 +3223,13 @@ sub httpd_control {
     my $action = shift;
     my $conf = config_hash();
 
+    $action = lc($action);
+    if ($action eq 'stop') {
+        my $pidfile_debian = File::Spec->catfile($conf->{path}, 'var', 'run', 'apache2.pid');
+        my $pidfile_redhat = File::Spec->catfile($conf->{path}, 'var', 'run', 'httpd.pid');
+        return 1 unless -f $pidfile_debian or -f $pidfile_redhat;
+    }
+
     my $cmd = $conf->{"httpd_$action"};
     if (!$conf->{skip_apache} and !$cmd) {
         die "Need httpd_cmd_path definition!\n"

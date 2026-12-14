@@ -740,6 +740,20 @@ sub process_copy_paths {
                 print "WARNING: $target already exists and is a symlink; skipping!\n";
                 next;
             }
+            my @include;
+            if (defined $copy->{include}) {
+                my $ref = ref($copy->{include});
+                if (!$ref) {
+                    @include = ($copy->{include});
+                }
+                elsif ($ref eq 'ARRAY') {
+                    @include = @{$copy->{include}};
+                }
+                else {
+                    die "The 'include' entry must be a simple scalar or an array.\n";
+                }
+            }
+            my $include_args = join ' ', map { "--include='$_'" } @include;
             my @exclude;
             if (defined $copy->{exclude}) {
                 my $ref = ref($copy->{exclude});
@@ -765,7 +779,7 @@ sub process_copy_paths {
                     die "Unrecognized remote source type: $copy->{remote_source}\n";
                 }
             }
-            $cmd_string .= qq{ --stats -a --delete $exclude_args $src $target};
+            $cmd_string .= qq{ --stats -a --delete $include_args $exclude_args $src $target};
 
             my $do_system = ($copy->{allow_errors} ? \&do_system_soft : \&do_system);
             $do_system->($cmd_string);

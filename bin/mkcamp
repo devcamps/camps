@@ -103,7 +103,21 @@ my $conf = config_hash( $opt{number} );
 print "Configuration hash:\n", Dumper($conf);
 
 # Add to camp database
-register_camp($opt{comment}) unless $opt{skipcamp};
+my $registered;
+unless ($opt{skipcamp}) {
+    register_camp($opt{comment});
+    $registered = 1;
+}
+
+# Keep the row if a folder exists; rmcamp needs it to clean that up.
+END {
+    my $status = $?;
+    if ($registered and $status != 0 and !-e $conf->{path}) {
+        warn "mkcamp failed before creating $conf->{path}; removing camp $conf->{number} from the camp database\n";
+        eval { unregister_camp(); 1 } or warn "Could not remove camp $conf->{number} from the camp database: $@";
+    }
+    $? = $status;
+}
 
 # Make camp base directory and/or check out files from version control repository
 if ($opt{skipvcs}) {

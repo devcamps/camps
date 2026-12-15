@@ -326,6 +326,10 @@ sub post_processing_config_path {
     return File::Spec->catfile( type_path(), 'post-processing.yml' );
 }
 
+sub camp_preparation_script_path {
+    return File::Spec->catfile( type_path(), 'prepare-camp' );
+}
+
 =pod
 
 =head1 POST PROCESSING CONFIGURATION
@@ -736,6 +740,20 @@ sub process_copy_paths {
                 print "WARNING: $target already exists and is a symlink; skipping!\n";
                 next;
             }
+            my @include;
+            if (defined $copy->{include}) {
+                my $ref = ref($copy->{include});
+                if (!$ref) {
+                    @include = ($copy->{include});
+                }
+                elsif ($ref eq 'ARRAY') {
+                    @include = @{$copy->{include}};
+                }
+                else {
+                    die "The 'include' entry must be a simple scalar or an array.\n";
+                }
+            }
+            my $include_args = join ' ', map { "--include='$_'" } @include;
             my @exclude;
             if (defined $copy->{exclude}) {
                 my $ref = ref($copy->{exclude});
@@ -761,7 +779,7 @@ sub process_copy_paths {
                     die "Unrecognized remote source type: $copy->{remote_source}\n";
                 }
             }
-            $cmd_string .= qq{ --stats -a --delete $exclude_args $src $target};
+            $cmd_string .= qq{ --stats -a --delete $include_args $exclude_args $src $target};
 
             my $do_system = ($copy->{allow_errors} ? \&do_system_soft : \&do_system);
             $do_system->($cmd_string);
@@ -890,7 +908,7 @@ sub set_camp_user {
 sub set_camp_user_info {
     my $user = shift;
     my $row = dbh()->selectrow_hashref('SELECT name AS admin_name, email AS admin_email FROM camp_users WHERE username = ?', undef, $user,);
-    die "admin '$user' is unknown; aborting!\n"
+    die "User '$user' not found in camp_users table; aborting!\n"
         unless ref($row) and $row->{admin_name}
     ;
     $row->{system_user} = $user;
@@ -2044,16 +2062,6 @@ sub vcs_remove_camp {
     return;
 }
 
-sub vcs_local_refresh {
-    my $vcs_type = vcs_type();
-    my %map = (
-        svn => 'svn up',
-        git => 'git checkout',
-    );
-    my $cmd = $map{$vcs_type} or die "No local refresh command available for VCS type '$vcs_type'.\n";
-    return do_system($cmd);
-}
-
 sub vcs_local_revert {
     # Make file paths relative, since that's what the version control systems expect
     my %files_by_path;
@@ -2970,6 +2978,36 @@ sub prepare_database {
     return;
 }
 
+sub prepare_camp {
+    my $conf = config_hash();
+
+    my $script_path = camp_preparation_script_path();
+    return if ! -f $script_path;
+
+    local $/;
+    print "Interpolating tokenized prep script...";
+    my $mode = (stat($script_path))[2];
+    open(my $INFILE, '<', $script_path) or die "Failed to open script template file: $!!\n";
+
+    my $template = <$INFILE>;
+    $template = substitute_hash_tokens(
+        $template,
+        $conf,
+    );
+    close $INFILE or die "Error closing $script_path: $!\n";
+
+    my $parent_path = my $target_path = File::Spec->catfile($conf->{path}, 'prepare-camp');
+    print " installing to '$target_path'.\n";
+    open(my $OUTFILE, '>', $target_path) or die "Failed writing configuration file '$target_path': $!\n";
+    print $OUTFILE $template;
+    close $OUTFILE or die "Error closing $target_path: $!\n";
+    chmod($mode, $target_path);
+
+    do_system($target_path);
+
+    return;
+}
+
 sub do_system {
     my @cmd = @_;
     print "@cmd\n";
@@ -3164,6 +3202,12 @@ sub _db_control_pg {
         unless defined $conf->{db_data}
             and $conf->{db_data} =~ /\S/;
 
+    $action = lc($action);
+    if ($action eq 'stop') {
+        my $pidfile = File::Spec->catfile($conf->{db_data}, 'postmaster.pid');
+        return 1 unless -f $pidfile;
+    }
+
     if ($conf->{use_lvm_database_snapshots}) {
         #--use_origin=1
         system("/bin/sudo /home/camp/bin/camp-lvm mount --number=$conf->{number} --username=$conf->{system_user}") == 0
@@ -3178,6 +3222,13 @@ sub _db_control_pg {
 sub httpd_control {
     my $action = shift;
     my $conf = config_hash();
+
+    $action = lc($action);
+    if ($action eq 'stop') {
+        my $pidfile_debian = File::Spec->catfile($conf->{path}, 'var', 'run', 'apache2.pid');
+        my $pidfile_redhat = File::Spec->catfile($conf->{path}, 'var', 'run', 'httpd.pid');
+        return 1 unless -f $pidfile_debian or -f $pidfile_redhat;
+    }
 
     my $cmd = $conf->{"httpd_$action"};
     if (!$conf->{skip_apache} and !$cmd) {
